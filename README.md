@@ -377,9 +377,9 @@ Each comment has `commentId`, `postId`, `postEntryId`, `accountId`, `platform`, 
 | `postId` | number | Yes | Post id from `schedule_post`, `list_posts` or `get_post` |
 | `postEntryId` | number | No | Only the comments under this item |
 
-### `cancel_comment`
+### `delete_comment`
 
-Cancel a comment that is not published yet, so it never goes out, or remove a failed one, through `DELETE /v1/comments/{id}`. Either way the comment is gone from PostPulse.
+Delete a comment from PostPulse through `DELETE /v1/comments/{id}`: one that is not published yet, so it never goes out, or a failed one.
 
 **Refusals** (nothing changes):
 - `comment_published`: the comment is live on the platform. PostPulse cannot delete it there; it can be deleted only on the platform itself.

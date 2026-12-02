@@ -3,9 +3,9 @@ import assert from 'node:assert/strict';
 import * as clientModule from '../src/api/client';
 import {
     addCommentTool,
-    cancelCommentTool,
+    deleteCommentTool,
     handleAddComment,
-    handleCancelComment,
+    handleDeleteComment,
     handleListComments,
     listCommentsTool,
 } from '../src/tools/comments';
@@ -215,7 +215,7 @@ const tests: Array<[string, () => Promise<void>]> = [
         reset();
         const result: any = await handleAddComment({ postId: 555, postEntryId: 9001, text: 'Link' }, {});
         assert.equal(result.isError, undefined);
-        assert.match(textOf(result), /Note: postEntryId 9001 is an item of post 900, not of post 555, so the comment is under post 900\. cancel_comment takes it back while it is not published\./);
+        assert.match(textOf(result), /Note: postEntryId 9001 is an item of post 900, not of post 555, so the comment is under post 900\. delete_comment deletes it while it is not published\./);
         assert.equal(commentOf(result).postId, 900);
     }],
     ['list_comments with postEntryId: one GET of that item, comments under this server\'s names', async () => {
@@ -271,14 +271,14 @@ const tests: Array<[string, () => Promise<void>]> = [
         assert.equal(item.isError, true);
         assert.equal(textOf(item), `Error: Request failed with status code 404 ${JSON.stringify(failures['GET comments 7102'].data)}`);
     }],
-    ['cancel_comment: one DELETE, and the answer says the comment will not go out', async () => {
+    ['delete_comment: one DELETE, and the answer says the comment will not go out', async () => {
         reset();
-        const result: any = await handleCancelComment({ commentId: 51 }, {});
+        const result: any = await handleDeleteComment({ commentId: 51 }, {});
         assert.equal(result.isError, undefined);
         assert.deepEqual(calls, [{ method: 'DELETE', url: '/v1/comments/51' }]);
-        assert.equal(textOf(result), 'Comment 51 is removed from PostPulse. It was not published on the platform, and now it will not be.');
+        assert.equal(textOf(result), 'Comment 51 is deleted from PostPulse. It was not published on the platform, and now it will not be.');
     }],
-    ['cancel_comment: both 409 codes and 404 reach the agent with their code', async () => {
+    ['delete_comment: both 409 codes and 404 reach the agent with their code', async () => {
         const refusals = [
             { status: 409, data: { error: 'Comment 51 is already published on LinkedIn. PostPulse can\'t delete it there yet, delete it on LinkedIn', code: 'comment_published' } },
             { status: 409, data: { error: 'Comment 51 is being published; try again in a minute', code: 'comment_in_progress' } },
@@ -287,7 +287,7 @@ const tests: Array<[string, () => Promise<void>]> = [
         for (const refusal of refusals) {
             reset();
             failures.DELETE = refusal;
-            const result: any = await handleCancelComment({ commentId: 51 }, {});
+            const result: any = await handleDeleteComment({ commentId: 51 }, {});
             assert.equal(result.isError, true);
             assert.equal(textOf(result), `Error: Request failed with status code ${refusal.status} ${JSON.stringify(refusal.data)}`);
         }
@@ -302,8 +302,8 @@ const tests: Array<[string, () => Promise<void>]> = [
         assert.equal(addCommentTool.inputSchema.safeParse({ postId: null, text: 'Link' }).success, false);
         assert.equal(listCommentsTool.inputSchema.safeParse({ postId: 555, postEntryId: -1 }).success, false);
         assert.deepEqual(listCommentsTool.inputSchema.parse({ postId: '555' }), { postId: 555 });
-        assert.deepEqual(cancelCommentTool.inputSchema.parse({ commentId: '51' }), { commentId: 51 });
-        assert.equal(cancelCommentTool.inputSchema.safeParse({ commentId: 0 }).success, false);
+        assert.deepEqual(deleteCommentTool.inputSchema.parse({ commentId: '51' }), { commentId: 51 });
+        assert.equal(deleteCommentTool.inputSchema.safeParse({ commentId: 0 }).success, false);
     }],
 ];
 
