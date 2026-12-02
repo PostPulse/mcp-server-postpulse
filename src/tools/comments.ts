@@ -18,16 +18,16 @@ export const addCommentTool = {
 
 export const listCommentsTool = {
     name: 'list_comments',
-    description: 'List the comments added through PostPulse under a post, in the order they were added; comments other people left on the platform are not listed. Each has commentId (for cancel_comment), postId, postEntryId (the item it is under), accountId, platform, text, status, platformCommentId once it is published, error and errorKind if it failed, and createdTime. Status SCHEDULED: waits for its post to be published, or for its turn right after that; IN_PROGRESS: being published; COMPLETED: published; FAILED: not published, error says why. Without postEntryId, the comments under all items of the post are listed.',
+    description: 'List the comments added through PostPulse under a post, in the order they were added; comments other people left on the platform are not listed. Each has commentId (for delete_comment), postId, postEntryId (the item it is under), accountId, platform, text, status, platformCommentId once it is published, error and errorKind if it failed, and createdTime. Status SCHEDULED: waits for its post to be published, or for its turn right after that; IN_PROGRESS: being published; COMPLETED: published; FAILED: not published, error says why. Without postEntryId, the comments under all items of the post are listed.',
     inputSchema: z.object({
         postId: postIdInput,
         postEntryId: z.coerce.number().int().positive().optional().describe('Only the comments under this item: postEntryId from schedule_post, or the id of an entry in publications[].posts[] of get_post'),
     }),
 };
 
-export const cancelCommentTool = {
-    name: 'cancel_comment',
-    description: 'Cancel a comment that is not published yet, so it never goes out, or remove a failed one; either way it is gone from PostPulse. A published comment stays on the platform: error code comment_published means it is live there, PostPulse cannot delete it, and it can be deleted only on the platform itself. Error code comment_in_progress means it is being published right now and nothing changed; list_comments shows the outcome within a minute.',
+export const deleteCommentTool = {
+    name: 'delete_comment',
+    description: 'Delete a comment from PostPulse: one that is not published yet, so it never goes out, or a failed one. A published comment stays on the platform: error code comment_published means it is live there, PostPulse cannot delete it, and it can be deleted only on the platform itself. Error code comment_in_progress means it is being published right now and nothing changed; list_comments shows the outcome within a minute.',
     inputSchema: z.object({
         commentId: z.coerce.number().int().positive().describe('commentId from add_comment or list_comments'),
     }),
@@ -90,7 +90,7 @@ export async function handleAddComment(
         : `Comment ${comment.commentId} added with status ${comment.status}.`];
     // Only postEntryId reaches the API, so an item of another post is not refused: the comment is already there.
     if (comment.postId !== postId) {
-        lines.push(`Note: postEntryId ${itemId} is an item of post ${comment.postId}, not of post ${postId}, so the comment is under post ${comment.postId}. cancel_comment takes it back while it is not published.`);
+        lines.push(`Note: postEntryId ${itemId} is an item of post ${comment.postId}, not of post ${postId}, so the comment is under post ${comment.postId}. delete_comment deletes it while it is not published.`);
     }
     lines.push(JSON.stringify(comment, null, 2));
     return { content: [{ type: 'text' as const, text: lines.join('\n') }] };
@@ -119,11 +119,11 @@ export async function handleListComments(
     return { content: [{ type: 'text' as const, text: JSON.stringify(comments, null, 2) }] };
 }
 
-export async function handleCancelComment({ commentId }: { commentId: number }, extra: any) {
+export async function handleDeleteComment({ commentId }: { commentId: number }, extra: any) {
     const client = clientOf(extra);
     try {
         await client.delete(`/v1/comments/${commentId}`);
-        return { content: [{ type: 'text' as const, text: `Comment ${commentId} is removed from PostPulse. It was not published on the platform, and now it will not be.` }] };
+        return { content: [{ type: 'text' as const, text: `Comment ${commentId} is deleted from PostPulse. It was not published on the platform, and now it will not be.` }] };
     } catch (error: any) {
         return errorResult(apiErrorText(error));
     }
