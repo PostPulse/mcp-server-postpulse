@@ -1,7 +1,7 @@
 import './setup_env';
 import assert from 'node:assert/strict';
 import * as clientModule from '../src/api/client';
-import { handleSchedulePost } from '../src/tools/schedule_post';
+import { handleSchedulePost, schedulePostTool } from '../src/tools/schedule_post';
 
 const ACCOUNT_ID = 7;
 const KEYS = ['user/a.jpg', 'user/b.mp4', 'user/c.png'];
@@ -9,6 +9,8 @@ const AT = '2030-01-01T10:00:00Z';
 
 let posted: any[] = [];
 let failure: { status: number; data: any } | null = null;
+// What POST /v1/posts answers; the short form has no publications.
+let created: any = { id: 555 };
 
 (clientModule as any).createApiClient = () => ({
     get: async () => ({ data: [{ id: ACCOUNT_ID, platform: 'ANY' }] }),
@@ -17,17 +19,28 @@ let failure: { status: number; data: any } | null = null;
         if (failure) {
             throw Object.assign(new Error(`Request failed with status code ${failure.status}`), { response: { data: failure.data } });
         }
-        return { data: { id: 555 } };
+        return { data: created };
     },
 });
 
 function reset() {
     posted = [];
     failure = null;
+    created = { id: 555 };
 }
 
-async function schedule(args: Record<string, unknown>) {
+/** The API's answer for the given item ids, in one publication. */
+function createdWith(...itemIds: number[]) {
+    return {
+        id: 555,
+        overallStatus: 'SCHEDULED',
+        publications: [{ id: 50, socialMediaAccountId: ACCOUNT_ID, posts: itemIds.map((id) => ({ id })) }],
+    };
+}
+
+async function schedule(args: Record<string, unknown>, answer?: any) {
     reset();
+    if (answer) created = answer;
     const result: any = await handleSchedulePost({ accountId: ACCOUNT_ID, scheduledTime: AT, ...args }, {});
     return { result, text: result.content[0].text as string, publication: posted[0]?.publications[0] };
 }
@@ -157,6 +170,44 @@ const tests: Array<[string, () => Promise<void>]> = [
         assert.equal(result.isError, true);
         assert.match(result.content[0].text, /status code 400/);
         assert.ok(result.content[0].text.includes(JSON.stringify({ error: refusal })));
+    }],
+    ['LinkedIn: linkedinVisibility goes to platformSettings as visibility', async () => {
+        for (const linkedinVisibility of ['CONNECTIONS', 'PUBLIC']) {
+            const { result, publication } = await schedule({ platform: 'LINKEDIN', content: 'Hello', linkedinVisibility });
+            assert.equal(result.isError, undefined);
+            assert.deepEqual(publication.platformSettings, { type: 'LINKEDIN', visibility: linkedinVisibility });
+            assert.deepEqual(publication.posts, [{ content: 'Hello' }]);
+        }
+    }],
+    ['LinkedIn without linkedinVisibility sends no visibility, so the API keeps its default', async () => {
+        const { publication } = await schedule({ platform: 'LINKEDIN', content: 'Hello' });
+        assert.deepEqual(publication.platformSettings, { type: 'LINKEDIN' });
+    }],
+    ['linkedinVisibility sent for another platform is ignored', async () => {
+        const { publication } = await schedule({ platform: 'THREADS', content: 'Hi', linkedinVisibility: 'CONNECTIONS' });
+        assert.deepEqual(publication.platformSettings, { type: 'THREADS' });
+    }],
+    ['schema: linkedinVisibility is PUBLIC or CONNECTIONS, nothing else', async () => {
+        const base = { accountId: ACCOUNT_ID, platform: 'LINKEDIN', scheduledTime: AT };
+        assert.equal(schedulePostTool.inputSchema.parse({ ...base, linkedinVisibility: 'CONNECTIONS' }).linkedinVisibility, 'CONNECTIONS');
+        for (const linkedinVisibility of ['GROUP', 'LOGGED_IN', 'connections', '']) {
+            assert.equal(schedulePostTool.inputSchema.safeParse({ ...base, linkedinVisibility }).success, false, linkedinVisibility);
+        }
+    }],
+    ['the answer names the single item of the post, for add_comment', async () => {
+        const { result, text } = await schedule({ platform: 'LINKEDIN', content: 'Hello' }, createdWith(7001));
+        assert.equal(result.isError, undefined);
+        assert.equal(text, 'Post scheduled successfully (ID: 555, postEntryId: 7001)');
+    }],
+    ['the answer names every story of the post, in their order', async () => {
+        const { text } = await schedule({ platform: 'INSTAGRAM', publicationType: 'STORY', mediaPaths: KEYS }, createdWith(7001, 7002, 7003));
+        assert.equal(text, 'Post scheduled successfully (ID: 555) with 3 stories in the order of mediaPaths, postEntryIds: 7001, 7002, 7003');
+    }],
+    ['an answer without items keeps the short form', async () => {
+        for (const answer of [{ id: 555 }, { id: 555, publications: [] }, { id: 555, publications: [{ id: 50 }] }]) {
+            const { text } = await schedule({ platform: 'LINKEDIN', content: 'Hello' }, answer);
+            assert.equal(text, 'Post scheduled successfully (ID: 555)');
+        }
     }],
     ['an API refusal of a story comes back as an error', async () => {
         reset();

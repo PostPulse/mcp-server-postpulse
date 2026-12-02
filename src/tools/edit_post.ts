@@ -1,12 +1,10 @@
 import { z } from 'zod';
 import { createApiClient } from '../api/client';
-import { ApiPost, ApiPostPatch, toPostDetails } from '../api/posts';
+import { ApiPost, ApiPostPatch, describeItems, toPostDetails } from '../api/posts';
 
 // An ISO-8601 timestamp with a time and an explicit offset. The API reads a time without one as UTC, which is not
 // what a user in another zone means by "12:00".
 const TIMESTAMP_WITH_OFFSET = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})$/i;
-
-const SNIPPET_LENGTH = 80;
 
 export const editPostTool = {
     name: 'edit_post',
@@ -75,18 +73,6 @@ function invalidChange(c: Change, i: number): string | null {
         return `Error: ${at} has no content, clearContent, mediaPaths, removeMedia or thumbnailPath, so it changes nothing.`;
     }
     return null;
-}
-
-/** One line per item of the post, so the agent can pick the postEntryId without another call. */
-function describeItems(post: ApiPost): string {
-    return (post.publications ?? []).flatMap((pub) => (pub.posts ?? []).map((p) => {
-        const account = pub.accountUsername ? ` @${pub.accountUsername}` : '';
-        const chat = p.chatId ? `, chat ${p.chatId}` : '';
-        const text = p.content
-            ? `, text "${p.content.length > SNIPPET_LENGTH ? `${p.content.slice(0, SNIPPET_LENGTH)}...` : p.content}"`
-            : '';
-        return `- postEntryId ${p.id}: ${pub.platformName}${account} (accountId ${pub.socialMediaAccountId})${chat}${text}`;
-    })).join('\n');
 }
 
 type ApiItem = NonNullable<NonNullable<ApiPost['publications']>[number]['posts']>[number];
