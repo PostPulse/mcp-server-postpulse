@@ -12,6 +12,7 @@ An MCP (Model Context Protocol) server that connects AI assistants to [PostPulse
 - **Account management** — List and manage all connected social media accounts
 - **Read your posts** — List posts by date range and get each post's per-platform status, public link, error and metrics
 - **Edit posts** — Move a post that is not published yet to another time, or change its text, media or cover, keeping everything else
+- **Comments** — Add a comment under a post, such as a link in the first comment, right after scheduling it: the comment waits for the post and goes out after it
 - **Delete posts and media** — Permanently delete a post or one account's publication of it, optionally on the social network too, and files from the media library
 - **Connect social accounts from the chat** — Get a secure link to connect or reconnect an account without opening the PostPulse app
 - **OAuth 2.0 authentication** — Secure access via Auth0-based token verification
@@ -250,6 +251,8 @@ List the files in the media library, newest first. Use it to find a file already
 
 Schedule a social media post to one or more connected accounts. Supports platform-specific options like publication type (feed, reel, story), video titles, and topic tags. Posts are scheduled for a future time using ISO-8601 timestamps.
 
+The result names the post and its items, which `add_comment` takes: `Post scheduled successfully (ID: 555, postEntryId: 7001)`, or a list of `postEntryIds` for several stories.
+
 **Parameters:**
 | Name | Type | Required | Description |
 |---|---|---|---|
@@ -290,7 +293,7 @@ List posts scheduled or published in a date range (by scheduled time), oldest fi
 
 ### `get_post`
 
-Get one post with its outcome on each account: `publicationId` (for `delete_post`), platform, status, the account's items in `posts[]` (an item's `id` is `postEntryId` for `edit_post`), public link to the published post (`url`), platform post id, error message, text, attached media (`key` for `delete_media`, file name and type), the key of the cover image (`thumbnail`) when one is set, and the latest metrics PostPulse has:
+Get one post with its outcome on each account: `publicationId` (for `delete_post`), platform, status, the account's items in `posts[]` (an item's `id` is `postEntryId` for `edit_post` and the comment tools), public link to the published post (`url`), platform post id, error message, text, attached media (`key` for `delete_media`, file name and type), the key of the cover image (`thumbnail`) when one is set, and the latest metrics PostPulse has:
 
 - `impressions`, `engagements`, `likes`, `shares`, `comments` and `profileClicks`, common to all platforms. A metric the platform does not report is `null`;
 - `lastUpdatedTime`;
@@ -344,6 +347,47 @@ Fields of a change (at least one besides `postEntryId`):
 | `thumbnailPath` | string | Media key of an image for the cover of the item's video, used by Instagram Reels |
 
 At least `scheduledTime` or one change is required.
+
+### `add_comment`
+
+Add a comment under one of the user's posts, through `POST /v1/comments`. The comment is written by the account the post is published from. Comments are supported on LinkedIn; for another platform the API refuses with the reason, and the list of platforms follows the API.
+
+- The post may be published, scheduled or a draft. A comment to a post that is not published yet waits for it and goes out by itself a few seconds after the post does, so `add_comment` can follow `schedule_post` at once, with the ids from its result. A comment on a published post goes out within seconds.
+- If the post fails, its waiting comments fail too. A failed comment leaves the post as it is.
+- A post has one or more items per account (`publications[].posts[]` in `get_post`). The comment names its item by `postEntryId`; a post with a single item needs none. When a post has several items and there is no `postEntryId`, the tool lists the items and adds nothing.
+- The result is the comment, as `list_comments` shows it. A refusal of the API (the platform has no comments, the text is too long for it, the post failed, the post has too many comments) comes back with its reason, and no comment is added.
+
+**Parameters:**
+| Name | Type | Required | Description |
+|---|---|---|---|
+| `postId` | number | Yes | Post id from `schedule_post`, `list_posts` or `get_post` |
+| `postEntryId` | number | No | The item to comment on: `postEntryId` from `schedule_post`, or `publications[].posts[].id` from `get_post`. Not needed for a post with a single item |
+| `text` | string | Yes | The text of the comment, e.g. a link. The platform's length limit applies |
+
+### `list_comments`
+
+List the comments added through PostPulse under a post, in the order they were added. Comments other people left on the platform are not listed. Without `postEntryId`, the tool lists the comments under every item of the post (one API call per item).
+
+Each comment has `commentId`, `postId`, `postEntryId`, `accountId`, `platform`, `text`, `status`, `platformCommentId` once it is published, `error` and `errorKind` if it failed, and `createdTime`. Statuses: `SCHEDULED` (waits for its post, or for its turn right after the post is published), `IN_PROGRESS`, `COMPLETED`, `FAILED`.
+
+**Parameters:**
+| Name | Type | Required | Description |
+|---|---|---|---|
+| `postId` | number | Yes | Post id from `schedule_post`, `list_posts` or `get_post` |
+| `postEntryId` | number | No | Only the comments under this item |
+
+### `cancel_comment`
+
+Cancel a comment that is not published yet, so it never goes out, or remove a failed one, through `DELETE /v1/comments/{id}`. Either way the comment is gone from PostPulse.
+
+**Refusals** (nothing changes):
+- `comment_published`: the comment is live on the platform. PostPulse cannot delete it there; it can be deleted only on the platform itself.
+- `comment_in_progress`: the comment is being published right now. `list_comments` shows the outcome within a minute.
+
+**Parameters:**
+| Name | Type | Required | Description |
+|---|---|---|---|
+| `commentId` | number | Yes | `commentId` from `add_comment` or `list_comments` |
 
 ### `delete_post`
 
@@ -473,4 +517,16 @@ Assistant: list_posts(fromDate: ..., toDate: ...) → [{ id: 5, status: SCHEDULE
                before: { scheduledTime: "2026-11-20T10:00:00Z", changes: [{ postEntryId: 500, content: "Friday reel!" }] } }
 User:      "Actually, put it back"
 Assistant: edit_post(postId: 5, scheduledTime: "2026-11-20T10:00:00Z", changes: [{ postEntryId: 500, content: "Friday reel!" }])
+```
+
+### A post with the link in the first comment
+
+```
+User:      "Post our launch to LinkedIn tomorrow at 9:00 UTC and put https://example.com/launch in the first comment"
+Assistant: schedule_post(accountId: 123, platform: LINKEDIN, content: "We are launching!", scheduledTime: "...T09:00:00Z")
+           → "Post scheduled successfully (ID: 555, postEntryId: 7001)"
+           add_comment(postId: 555, postEntryId: 7001, text: "https://example.com/launch")
+           → { commentId: 51, status: SCHEDULED, ... }: the comment waits for the post and goes out a few seconds after it
+User:      "Did the comment go out?"   (after 9:00)
+Assistant: list_comments(postId: 555) → [{ commentId: 51, status: COMPLETED, platformCommentId: "urn:li:comment:...", ... }]
 ```

@@ -66,6 +66,20 @@ interface ApiMetrics {
     platformAnalytics?: Record<string, unknown> | null;
 }
 
+const SNIPPET_LENGTH = 80;
+
+/** One line per item of the post, so the agent can pick the postEntryId without another call. */
+export function describeItems(post: ApiPost): string {
+    return (post.publications ?? []).flatMap((pub) => (pub.posts ?? []).map((p) => {
+        const account = pub.accountUsername ? ` @${pub.accountUsername}` : '';
+        const chat = p.chatId ? `, chat ${p.chatId}` : '';
+        const text = p.content
+            ? `, text "${p.content.length > SNIPPET_LENGTH ? `${p.content.slice(0, SNIPPET_LENGTH)}...` : p.content}"`
+            : '';
+        return `- postEntryId ${p.id}: ${pub.platformName}${account} (accountId ${pub.socialMediaAccountId})${chat}${text}`;
+    })).join('\n');
+}
+
 /** Compact view of a post in a list: one row per post, across all its platforms. */
 export interface PostSummary {
     id: number;

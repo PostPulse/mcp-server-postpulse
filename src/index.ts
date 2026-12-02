@@ -40,6 +40,14 @@ import { editPostTool, handleEditPost } from './tools/edit_post';
 import { deletePostTool, handleDeletePost } from './tools/delete_post';
 import { deleteMediaTool, handleDeleteMedia } from './tools/delete_media';
 import {
+    addCommentTool,
+    handleAddComment,
+    listCommentsTool,
+    handleListComments,
+    cancelCommentTool,
+    handleCancelComment,
+} from './tools/comments';
+import {
     listWhatsAppTemplatesTool,
     handleListWhatsAppTemplates,
     listWhatsAppContactListsTool,
@@ -112,10 +120,16 @@ Reading posts:
 Editing:
 - edit_post changes a post that is not published yet in place: its scheduled time, and the text, media or cover of its items. Whatever is not passed stays as it is, ids included, and a draft stays a draft. A published post, or one being published, cannot be edited.
 - The scheduled time belongs to the whole post: a new time moves it on all its accounts.
-- get_post shows the items of a post (publications[].posts[], whose id is postEntryId in edit_post) with their current text, media keys and cover.
+- get_post shows the items of a post (publications[].posts[], whose id is postEntryId in edit_post and the comment tools) with their current text, media keys and cover.
 - content is the whole new text of an item and replaces the current one. Removing the text or the media takes clearContent or removeMedia; an empty content or mediaPaths is refused.
 - The result of edit_post has before: the previous values of what changed, in the form of edit_post inputs. Another edit_post with them puts the previous time, text and media back. Replaced files stay in the media library until delete_media removes them.
 - Platform settings (title, privacy, publication type) and the accounts or chats of a post are not part of an edit.
+
+Comments:
+- add_comment leaves a comment under a post, written by the account the post is published from. list_comments shows the comments added through PostPulse and their status; cancel_comment takes back one that is not published yet. Comments are supported on LinkedIn; for another platform the API's answer says whether it supports them.
+- A comment to a post that is not published yet waits for it and goes out a few seconds after the post is published, so add_comment can follow schedule_post at once, with the postId and postEntryId from its result (e.g. "put the link in the first comment"). A comment on a published post goes out within seconds.
+- If the post fails, its waiting comments fail too. A failed comment leaves the post as it is.
+- A published comment can be deleted only on the platform itself. A comment text you write for a user who is in the chat is theirs to check before add_comment.
 
 Deleting:
 - delete_post and delete_media cannot be undone: say what will be deleted and get the user's confirmation first.
@@ -264,6 +278,48 @@ Deleting:
             openWorldHint: false,
         },
     }, handleEditPost);
+
+    server.registerTool(addCommentTool.name, {
+        title: 'Add Comment',
+        description: addCommentTool.description,
+        inputSchema: addCommentTool.inputSchema,
+        annotations: {
+            title: 'Add Comment',
+            readOnlyHint: false,
+            destructiveHint: false,
+            // Each call adds another comment.
+            idempotentHint: false,
+            // The comment is published on the social network, under a published post within seconds.
+            openWorldHint: true,
+        },
+    }, handleAddComment);
+
+    server.registerTool(listCommentsTool.name, {
+        title: 'List Comments',
+        description: listCommentsTool.description,
+        inputSchema: listCommentsTool.inputSchema,
+        annotations: {
+            title: 'List Comments',
+            readOnlyHint: true,
+            destructiveHint: false,
+            idempotentHint: true,
+            openWorldHint: false,
+        },
+    }, handleListComments);
+
+    server.registerTool(cancelCommentTool.name, {
+        title: 'Cancel Comment',
+        description: cancelCommentTool.description,
+        inputSchema: cancelCommentTool.inputSchema,
+        annotations: {
+            title: 'Cancel Comment',
+            readOnlyHint: false,
+            destructiveHint: true,
+            idempotentHint: true,
+            // Only comments that never reached the platform can be removed.
+            openWorldHint: false,
+        },
+    }, handleCancelComment);
 
     server.registerTool(listPostsTool.name, {
         title: 'List Posts',
