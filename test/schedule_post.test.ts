@@ -1,7 +1,7 @@
 import './setup_env';
 import assert from 'node:assert/strict';
 import * as clientModule from '../src/api/client';
-import { handleSchedulePost } from '../src/tools/schedule_post';
+import { handleSchedulePost, schedulePostTool } from '../src/tools/schedule_post';
 
 const ACCOUNT_ID = 7;
 const KEYS = ['user/a.jpg', 'user/b.mp4', 'user/c.png'];
@@ -170,6 +170,29 @@ const tests: Array<[string, () => Promise<void>]> = [
         assert.equal(result.isError, true);
         assert.match(result.content[0].text, /status code 400/);
         assert.ok(result.content[0].text.includes(JSON.stringify({ error: refusal })));
+    }],
+    ['LinkedIn: linkedinVisibility goes to platformSettings as visibility', async () => {
+        for (const linkedinVisibility of ['CONNECTIONS', 'PUBLIC']) {
+            const { result, publication } = await schedule({ platform: 'LINKEDIN', content: 'Hello', linkedinVisibility });
+            assert.equal(result.isError, undefined);
+            assert.deepEqual(publication.platformSettings, { type: 'LINKEDIN', visibility: linkedinVisibility });
+            assert.deepEqual(publication.posts, [{ content: 'Hello' }]);
+        }
+    }],
+    ['LinkedIn without linkedinVisibility sends no visibility, so the API keeps its default', async () => {
+        const { publication } = await schedule({ platform: 'LINKEDIN', content: 'Hello' });
+        assert.deepEqual(publication.platformSettings, { type: 'LINKEDIN' });
+    }],
+    ['linkedinVisibility sent for another platform is ignored', async () => {
+        const { publication } = await schedule({ platform: 'THREADS', content: 'Hi', linkedinVisibility: 'CONNECTIONS' });
+        assert.deepEqual(publication.platformSettings, { type: 'THREADS' });
+    }],
+    ['schema: linkedinVisibility is PUBLIC or CONNECTIONS, nothing else', async () => {
+        const base = { accountId: ACCOUNT_ID, platform: 'LINKEDIN', scheduledTime: AT };
+        assert.equal(schedulePostTool.inputSchema.parse({ ...base, linkedinVisibility: 'CONNECTIONS' }).linkedinVisibility, 'CONNECTIONS');
+        for (const linkedinVisibility of ['GROUP', 'LOGGED_IN', 'connections', '']) {
+            assert.equal(schedulePostTool.inputSchema.safeParse({ ...base, linkedinVisibility }).success, false, linkedinVisibility);
+        }
     }],
     ['the answer names the single item of the post, for add_comment', async () => {
         const { result, text } = await schedule({ platform: 'LINKEDIN', content: 'Hello' }, createdWith(7001));

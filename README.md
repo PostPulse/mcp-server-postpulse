@@ -267,6 +267,7 @@ The result names the post and its items, which `add_comment` takes: `Post schedu
 | `publicationType` | string | No | `FEED`, `REELS`, or `STORY` (Instagram/Facebook, defaults to `FEED`) |
 | `title` | string | No | Video title (YouTube, TikTok) or Pin title (Pinterest, up to 100 characters) |
 | `topicTag` | string | No | Topic tag (Threads) |
+| `linkedinVisibility` | string | No | Who can see the post (LinkedIn): `PUBLIC`, anyone on LinkedIn (the default), or `CONNECTIONS`, the author's 1st-degree connections only |
 | `link` | string | No | Destination URL opened when the Pin is clicked (Pinterest) |
 | `altText` | string | No | Alt text for the Pin image (Pinterest) |
 | `boardSectionId` | string | No | Section within the board (Pinterest) |

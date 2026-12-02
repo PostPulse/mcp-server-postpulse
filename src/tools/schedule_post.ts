@@ -4,7 +4,7 @@ import { ApiAccount, unknownAccountMessage } from '../api/accounts';
 
 export const schedulePostTool = {
     name: 'schedule_post',
-    description: 'Schedule a social media post to a connected account. Supports Instagram (feed, reel, story), Facebook and Facebook Page (feed, reel, story), YouTube, TikTok, Threads, LinkedIn, Pinterest, X/Twitter, Bluesky, Telegram, and WhatsApp broadcasts. A WhatsApp post sends an approved template to a contact list from one phone number: pass whatsappPhoneNumberId (list_chats), contactListId (list_whatsapp_contact_lists), templateName, templateLanguage and the template\'s variables (list_whatsapp_templates); content is not needed, the text comes from the template, and mediaPaths is only the header image or video of a template that has one. Requires an accountId from list_accounts (if the user has no account for the platform, use connect_account first), a platform identifier, and a scheduledTime in ISO-8601 format. For an account whose platform in list_accounts is FACEBOOK, TELEGRAM or PINTEREST, you MUST first call list_chats for that account to get the publishing destination (Page ID, Channel ID or Board ID) and pass it as facebookPageId, telegramChannelId or pinterestBoardId respectively. A FACEBOOK_PAGE account is one Facebook Page (connect_account creates these for Facebook): post to it directly, without list_chats or facebookPageId. Pinterest posts require media (1 image, 1 video, or 2-5 images). With publicationType STORY, each key in mediaPaths becomes its own story, in the order given, and all of them belong to this one post and its scheduledTime. Optionally attach media via mediaPaths (keys from list_media, upload_media or get_upload_link), set publication type, title, topic tag, or Pin link/alt text depending on the platform. The result has the post\'s id (postId in the other tools) and the postEntryId of each of its items, one per story, which add_comment takes.',
+    description: 'Schedule a social media post to a connected account. Supports Instagram (feed, reel, story), Facebook and Facebook Page (feed, reel, story), YouTube, TikTok, Threads, LinkedIn, Pinterest, X/Twitter, Bluesky, Telegram, and WhatsApp broadcasts. A WhatsApp post sends an approved template to a contact list from one phone number: pass whatsappPhoneNumberId (list_chats), contactListId (list_whatsapp_contact_lists), templateName, templateLanguage and the template\'s variables (list_whatsapp_templates); content is not needed, the text comes from the template, and mediaPaths is only the header image or video of a template that has one. Requires an accountId from list_accounts (if the user has no account for the platform, use connect_account first), a platform identifier, and a scheduledTime in ISO-8601 format. For an account whose platform in list_accounts is FACEBOOK, TELEGRAM or PINTEREST, you MUST first call list_chats for that account to get the publishing destination (Page ID, Channel ID or Board ID) and pass it as facebookPageId, telegramChannelId or pinterestBoardId respectively. A FACEBOOK_PAGE account is one Facebook Page (connect_account creates these for Facebook): post to it directly, without list_chats or facebookPageId. Pinterest posts require media (1 image, 1 video, or 2-5 images). With publicationType STORY, each key in mediaPaths becomes its own story, in the order given, and all of them belong to this one post and its scheduledTime. Optionally attach media via mediaPaths (keys from list_media, upload_media or get_upload_link), set publication type, title, topic tag, LinkedIn visibility, or Pin link/alt text depending on the platform. The result has the post\'s id (postId in the other tools) and the postEntryId of each of its items, one per story, which add_comment takes.',
     inputSchema: z.object({
         accountId: z.coerce.number().int().positive().describe('The account ID from list_accounts'),
         platform: z.string().describe('The account\'s platform exactly as list_accounts returned it (e.g. INSTAGRAM, FACEBOOK, FACEBOOK_PAGE, TELEGRAM, YOUTUBE, TIKTOK, THREADS, LINKEDIN, PINTEREST, X_TWITTER, WHATSAPP)'),
@@ -19,6 +19,7 @@ export const schedulePostTool = {
         publicationType: z.enum(['FEED', 'REELS', 'STORY']).optional().describe('Publication type for Instagram/Facebook/Facebook Page (default: FEED). STORY takes one or several media keys'),
         title: z.string().optional().describe('Title for YouTube or TikTok videos, or Pinterest Pins (up to 100 characters)'),
         topicTag: z.string().optional().describe('Topic tag for Threads'),
+        linkedinVisibility: z.enum(['PUBLIC', 'CONNECTIONS']).optional().describe('LinkedIn only: who can see the post. PUBLIC: anyone on LinkedIn (the default). CONNECTIONS: the author\'s 1st-degree connections only'),
         link: z.string().optional().describe('Pinterest only: destination URL opened when the Pin is clicked'),
         altText: z.string().optional().describe('Pinterest only: alt text describing the Pin image'),
         boardSectionId: z.string().optional().describe('Pinterest only: ID of a section within the board'),
@@ -46,6 +47,7 @@ export async function handleSchedulePost(args: any, extra: any) {
         publicationType,
         title,
         topicTag,
+        linkedinVisibility,
         link,
         altText,
         boardSectionId,
@@ -95,6 +97,9 @@ export async function handleSchedulePost(args: any, extra: any) {
             platformSettings.hasUsageConfirmation = true;
         } else if (platform === 'THREADS') {
             if (topicTag) platformSettings.topicTag = topicTag;
+        } else if (platform === 'LINKEDIN') {
+            // Without it the API publishes with PUBLIC
+            if (linkedinVisibility) platformSettings.visibility = linkedinVisibility;
         } else if (platform === 'PINTEREST') {
             if (title) platformSettings.title = title;
             if (link) platformSettings.link = link;
