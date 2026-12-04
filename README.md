@@ -12,7 +12,7 @@ An MCP (Model Context Protocol) server that connects AI assistants to [PostPulse
 - **Account management** — List and manage all connected social media accounts
 - **Read your posts** — List posts by date range and get each post's per-platform status, public link, error and metrics
 - **Edit posts** — Move a post that is not published yet to another time, or change its text, media or cover, keeping everything else
-- **Comments** — Add a comment under a post, such as a link in the first comment, right after scheduling it: the comment waits for the post and goes out after it
+- **Comments** — Add a comment under a post, such as a link in the first comment, right after scheduling it: the comment waits for the post and goes out after it. Delete a comment, a published one on the social network too
 - **Delete posts and media** — Permanently delete a post or one account's publication of it, optionally on the social network too, and files from the media library
 - **Connect social accounts from the chat** — Get a secure link to connect or reconnect an account without opening the PostPulse app
 - **OAuth 2.0 authentication** — Secure access via Auth0-based token verification
@@ -379,16 +379,21 @@ Each comment has `commentId`, `postId`, `postEntryId`, `accountId`, `platform`, 
 
 ### `delete_comment`
 
-Delete a comment from PostPulse through `DELETE /v1/comments/{id}`: one that is not published yet, so it never goes out, or a failed one.
-
-**Refusals** (nothing changes):
-- `comment_published`: the comment is live on the platform. PostPulse cannot delete it there; it can be deleted only on the platform itself.
-- `comment_in_progress`: the comment is being published right now. `list_comments` shows the outcome within a minute.
+Delete a comment through `DELETE /v1/comments/{id}`. By default it is deleted from PostPulse only: one that is not published yet, so it never goes out, or a failed one. With `deleteFromPlatform: true` a published comment is deleted on the social network first and then from PostPulse. This cannot be undone, so the tool is marked destructive and its description tells the agent to get the user's confirmation first. A comment that is not on the platform is deleted from PostPulse either way, and the answer does not say which case it was.
 
 **Parameters:**
 | Name | Type | Required | Description |
 |---|---|---|---|
 | `commentId` | number | Yes | `commentId` from `add_comment` or `list_comments` |
+| `deleteFromPlatform` | boolean | No | Also delete the published comment on the social network. Default `false`: a published comment is refused |
+
+**Refusals** (nothing is deleted):
+- `comment_published`: without `deleteFromPlatform`, the comment is live on the platform. The API's message says whether `deleteFromPlatform` can delete it there.
+- `comment_in_progress`: the comment is being published right now. `list_comments` shows the outcome within a minute.
+- `platform_deletion_not_supported`: PostPulse cannot delete comments on this platform. No platform was called; the comment can be deleted on the platform itself.
+- `platform_deletion_failed`: the platform did not delete the comment, so nothing was deleted in PostPulse, and retrying is safe.
+
+Which platforms support `deleteFromPlatform` for comments is listed in the [API documentation](https://post-pulse.com/api-docs).
 
 ### `delete_post`
 

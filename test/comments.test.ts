@@ -62,8 +62,8 @@ function apiComment(id: number, itemId: number, text: string, extra: Record<stri
         failIfAsked('POST');
         return { data: apiComment(51, body.postId, body.text, { status: createdStatus }) };
     },
-    delete: async (url: string) => {
-        calls.push({ method: 'DELETE', url });
+    delete: async (url: string, config?: { params?: any }) => {
+        calls.push({ method: 'DELETE', url, params: config?.params });
         failIfAsked('DELETE');
         return { data: '' };
     },
@@ -215,7 +215,7 @@ const tests: Array<[string, () => Promise<void>]> = [
         reset();
         const result: any = await handleAddComment({ postId: 555, postEntryId: 9001, text: 'Link' }, {});
         assert.equal(result.isError, undefined);
-        assert.match(textOf(result), /Note: postEntryId 9001 is an item of post 900, not of post 555, so the comment is under post 900\. delete_comment deletes it while it is not published\./);
+        assert.match(textOf(result), /Note: postEntryId 9001 is an item of post 900, not of post 555, so the comment is under post 900\. delete_comment deletes it; once it is published, that takes deleteFromPlatform: true\./);
         assert.equal(commentOf(result).postId, 900);
     }],
     ['list_comments with postEntryId: one GET of that item, comments under this server\'s names', async () => {
@@ -271,26 +271,50 @@ const tests: Array<[string, () => Promise<void>]> = [
         assert.equal(item.isError, true);
         assert.equal(textOf(item), `Error: Request failed with status code 404 ${JSON.stringify(failures['GET comments 7102'].data)}`);
     }],
-    ['delete_comment: one DELETE, and the answer says the comment will not go out', async () => {
+    ['delete_comment: one DELETE without deleteFromPlatform, and the answer says the comment will not go out', async () => {
         reset();
         const result: any = await handleDeleteComment({ commentId: 51 }, {});
         assert.equal(result.isError, undefined);
-        assert.deepEqual(calls, [{ method: 'DELETE', url: '/v1/comments/51' }]);
+        // Axios leaves an undefined parameter out of the URL, so the request is DELETE /v1/comments/51 as it is.
+        assert.deepEqual(calls, [{ method: 'DELETE', url: '/v1/comments/51', params: { deleteFromPlatform: undefined } }]);
         assert.equal(textOf(result), 'Comment 51 is deleted from PostPulse. It was not published on the platform, and now it will not be.');
+
+        reset();
+        const asFalse: any = await handleDeleteComment({ commentId: 51, deleteFromPlatform: false }, {});
+        assert.deepEqual(calls, [{ method: 'DELETE', url: '/v1/comments/51', params: { deleteFromPlatform: false } }]);
+        assert.equal(textOf(asFalse), textOf(result));
     }],
-    ['delete_comment: both 409 codes and 404 reach the agent with their code', async () => {
+    ['delete_comment: deleteFromPlatform reaches the API, and the answer does not claim where the comment was', async () => {
+        reset();
+        const result: any = await handleDeleteComment({ commentId: 51, deleteFromPlatform: true }, {});
+        assert.equal(result.isError, undefined);
+        assert.deepEqual(calls, [{ method: 'DELETE', url: '/v1/comments/51', params: { deleteFromPlatform: true } }]);
+        assert.equal(textOf(result), 'Comment 51 is deleted from PostPulse, and from the platform if it was published there.');
+    }],
+    ['delete_comment: every refusal reaches the agent with its code, and the description explains each code', async () => {
         const refusals = [
-            { status: 409, data: { error: 'Comment 51 is already published on LinkedIn. PostPulse can\'t delete it there yet, delete it on LinkedIn', code: 'comment_published' } },
+            { status: 409, data: { error: 'Comment 51 is already published on LinkedIn. Delete it with deleteFromPlatform=true to delete it on LinkedIn too', code: 'comment_published' } },
             { status: 409, data: { error: 'Comment 51 is being published; try again in a minute', code: 'comment_in_progress' } },
+            { status: 400, data: { error: 'PostPulse can\'t delete comments on Threads; delete the comment on Threads', code: 'platform_deletion_not_supported', platforms: ['THREADS'] } },
+            { status: 502, data: { error: 'Failed to delete the comment on LinkedIn, nothing was deleted in PostPulse and retrying is safe: 500 Internal Server Error', code: 'platform_deletion_failed', platform: 'LINKEDIN', publicationId: 50 } },
             { status: 404, data: { error: 'Comment 51 not found' } },
         ];
         for (const refusal of refusals) {
-            reset();
-            failures.DELETE = refusal;
-            const result: any = await handleDeleteComment({ commentId: 51 }, {});
-            assert.equal(result.isError, true);
-            assert.equal(textOf(result), `Error: Request failed with status code ${refusal.status} ${JSON.stringify(refusal.data)}`);
+            for (const deleteFromPlatform of [undefined, true]) {
+                reset();
+                failures.DELETE = refusal;
+                const result: any = await handleDeleteComment({ commentId: 51, deleteFromPlatform }, {});
+                assert.equal(result.isError, true);
+                assert.equal(textOf(result), `Error: Request failed with status code ${refusal.status} ${JSON.stringify(refusal.data)}`);
+            }
+            if ('code' in refusal.data) {
+                assert.match(deleteCommentTool.description, new RegExp(`error code ${refusal.data.code}\\b`, 'i'));
+            }
         }
+    }],
+    ['delete_comment: the description asks for the user\'s confirmation before deleting on the platform', async () => {
+        assert.match(deleteCommentTool.description, /deleteFromPlatform: true also deletes a published comment on the social network/);
+        assert.match(deleteCommentTool.description, /cannot be undone: tell the user which comment will be deleted and get their confirmation first/);
     }],
     ['schemas: ids are coerced and positive, text is required', async () => {
         assert.deepEqual(addCommentTool.inputSchema.parse({ postId: '555', postEntryId: '7001', text: 'Link' }), {
@@ -304,6 +328,14 @@ const tests: Array<[string, () => Promise<void>]> = [
         assert.deepEqual(listCommentsTool.inputSchema.parse({ postId: '555' }), { postId: 555 });
         assert.deepEqual(deleteCommentTool.inputSchema.parse({ commentId: '51' }), { commentId: 51 });
         assert.equal(deleteCommentTool.inputSchema.safeParse({ commentId: 0 }).success, false);
+    }],
+    ['delete_comment schema: deleteFromPlatform is a real boolean, so "false" never means true', async () => {
+        const { inputSchema } = deleteCommentTool;
+        assert.deepEqual(inputSchema.parse({ commentId: 51, deleteFromPlatform: true }), { commentId: 51, deleteFromPlatform: true });
+        assert.deepEqual(inputSchema.parse({ commentId: 51, deleteFromPlatform: false }), { commentId: 51, deleteFromPlatform: false });
+        for (const value of ['false', 'true', 0, 1, null]) {
+            assert.equal(inputSchema.safeParse({ commentId: 51, deleteFromPlatform: value }).success, false, `deleteFromPlatform: ${JSON.stringify(value)}`);
+        }
     }],
 ];
 
