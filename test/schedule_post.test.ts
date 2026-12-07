@@ -1,4 +1,3 @@
-import './setup_env';
 import assert from 'node:assert/strict';
 import * as clientModule from '../src/api/client';
 import { handleSchedulePost, schedulePostTool } from '../src/tools/schedule_post';

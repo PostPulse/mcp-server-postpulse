@@ -28,14 +28,6 @@ export const configSchema = z.object({
   // PostPulse API
   POSTPULSE_API_URL: z.string().default('https://api.post-pulse.com'),
 
-  // Redis: the events of MCP sessions, for the resume of a broken response stream (the sessions live in memory)
-  REDIS_URL: z.string().describe('Redis connection URL (e.g. redis://default:password@host:6379)'),
-  REDIS_IP_FAMILY: z.coerce
-    .number()
-    .pipe(z.union([z.literal(4), z.literal(6), z.literal(0)]))
-    .default(6)
-    .describe('IP address family for the Redis connection: 4, 6, or 0 (try both). Defaults to 6 for backwards compatibility with IPv6-only Redis endpoints; set 4 for IPv4-only endpoints.'),
-
   // A session with no request started or ended for this long is closed (see src/session_registry.ts): most clients
   // never send DELETE, and each session keeps its own McpServer in memory, about 150 KB. A day keeps the map at a few
   // hundred sessions at most while a user who comes back the same day still finds the session.
