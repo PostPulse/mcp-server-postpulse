@@ -1,4 +1,3 @@
-import './setup_env';
 import assert from 'node:assert/strict';
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
@@ -7,7 +6,6 @@ import { z } from 'zod';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
-import { InMemoryEventStore } from '@modelcontextprotocol/sdk/examples/shared/inMemoryEventStore.js';
 import { LATEST_PROTOCOL_VERSION } from '@modelcontextprotocol/sdk/types.js';
 import { createMcpHandler, type McpSessions } from '../src/mcp_handler';
 import { SessionRegistry } from '../src/session_registry';
@@ -70,7 +68,6 @@ app.use((req, res, next) => {
 app.all('/', createMcpHandler({
     sessions,
     createServer,
-    createEventStore: () => new InMemoryEventStore(),
     landingHtml: '<html></html>',
     onSessionStarted: () => { started += 1; },
 }));

@@ -1,4 +1,3 @@
-import './setup_env';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import http from 'node:http';
@@ -66,7 +65,7 @@ function sign(privateKey: CryptoKey, kid: string, claims: { iss?: string; aud?: 
 }
 
 const verifierFor = (env: Record<string, string>) =>
-    createTokenVerifier(configSchema.parse({ REDIS_URL: 'redis://localhost:6379', ...env }));
+    createTokenVerifier(configSchema.parse(env));
 
 const rejected = (message: RegExp) => (error: any) => {
     assert.ok(error instanceof InvalidTokenError, `expected InvalidTokenError, got ${error}`);
@@ -91,7 +90,7 @@ const euOn = () => ({
 
 const tests: Array<[string, () => Promise<void>]> = [
     ['config defaults: US canonical JWKS bound to POSTPULSE_AUTH_ISSUER, EU off', async () => {
-        const cfg = configSchema.parse({ REDIS_URL: 'redis://localhost:6379' });
+        const cfg = configSchema.parse({});
         assert.equal(cfg.POSTPULSE_AUTH_ISSUER, ISSUER);
         assert.equal(cfg.POSTPULSE_AUDIENCE, API);
         assert.equal(cfg.POSTPULSE_AUTH_US_JWKS_URI, 'https://dev-yb150m5gz2ss41sl.us.auth0.com/.well-known/jwks.json');
@@ -99,9 +98,13 @@ const tests: Array<[string, () => Promise<void>]> = [
         assert.equal(cfg.POSTPULSE_AUTH_EU_JWKS_URI, '');
         assert.deepEqual(cfg.POSTPULSE_AUTH_EU_ISSUERS, []);
     }],
+    ['config: variables the server no longer reads (REDIS_URL, REDIS_IP_FAMILY) do not stop it from starting', async () => {
+        const cfg = configSchema.parse({ REDIS_URL: 'rediss://cache.example:6379', REDIS_IP_FAMILY: '4' });
+        assert.equal('REDIS_URL' in cfg, false);
+        assert.equal('REDIS_IP_FAMILY' in cfg, false);
+    }],
     ['config: US issuers follow POSTPULSE_AUTH_ISSUER; issuer lists are comma-separated and trimmed', async () => {
         const cfg = configSchema.parse({
-            REDIS_URL: 'redis://localhost:6379',
             POSTPULSE_AUTH_ISSUER: CANARY,
             POSTPULSE_AUTH_EU_ISSUERS: ` ${ISSUER} , ${EU_CANONICAL},`,
         });
@@ -109,7 +112,7 @@ const tests: Array<[string, () => Promise<void>]> = [
         assert.deepEqual(cfg.POSTPULSE_AUTH_EU_ISSUERS, [ISSUER, EU_CANONICAL]);
     }],
     ['config default: advertised scopes are the list src/index.ts hard-coded before, in the same order', async () => {
-        const cfg = configSchema.parse({ REDIS_URL: 'redis://localhost:6379' });
+        const cfg = configSchema.parse({});
         assert.deepEqual(cfg.POSTPULSE_AUTH_SCOPES_SUPPORTED, [
             'openid', 'profile', 'email', 'offline_access',
             'postpulse-api/accounts.read', 'postpulse-api/api',
@@ -119,7 +122,6 @@ const tests: Array<[string, () => Promise<void>]> = [
     }],
     ['config: advertised scopes are comma-separated and trimmed, blanks dropped, order kept', async () => {
         const cfg = configSchema.parse({
-            REDIS_URL: 'redis://localhost:6379',
             POSTPULSE_AUTH_SCOPES_SUPPORTED: ' offline_access , postpulse-api/posts.write,,postpulse-api/api, ',
         });
         assert.deepEqual(cfg.POSTPULSE_AUTH_SCOPES_SUPPORTED, ['offline_access', 'postpulse-api/posts.write', 'postpulse-api/api']);

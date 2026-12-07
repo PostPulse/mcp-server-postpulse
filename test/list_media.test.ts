@@ -1,4 +1,3 @@
-import './setup_env';
 import assert from 'node:assert/strict';
 import * as clientModule from '../src/api/client';
 import { listMediaTool, handleListMedia } from '../src/tools/list_media';

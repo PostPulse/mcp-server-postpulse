@@ -1,4 +1,3 @@
-import './setup_env';
 import assert from 'node:assert/strict';
 import axios from 'axios';
 import * as clientModule from '../src/api/client';

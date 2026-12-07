@@ -1,4 +1,3 @@
-import './setup_env';
 import assert from 'node:assert/strict';
 import * as clientModule from '../src/api/client';
 import { CLAIM_CLIENT_PATH, claimAgentClient } from '../src/agent_client';

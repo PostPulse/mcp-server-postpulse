@@ -1,4 +1,3 @@
-import './setup_env';
 import assert from 'node:assert/strict';
 import { reportSweep, startSessionSweeper, type McpSessions } from '../src/mcp_handler';
 import { SessionRegistry } from '../src/session_registry';
