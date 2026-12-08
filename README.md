@@ -378,18 +378,17 @@ Each comment has `commentId`, `postId`, `postEntryId`, `accountId`, `platform`, 
 
 ### `delete_comment`
 
-Delete a comment through `DELETE /v1/comments/{id}`. By default it is deleted from PostPulse only: one that is not published yet, so it never goes out, or a failed one. With `deleteFromPlatform: true` a published comment is deleted on the social network first and then from PostPulse. This cannot be undone, so the tool is marked destructive and its description tells the agent to get the user's confirmation first. A comment that is not on the platform is deleted from PostPulse either way, and the answer does not say which case it was.
+Delete a comment through `DELETE /v1/comments/{id}`, as `delete_post` deletes a post. By default it is deleted from PostPulse only: one that is not published yet never goes out, and a published one stays on the social network. With `deleteFromPlatform: true` a published comment is deleted on the social network first and then from PostPulse. This cannot be undone, so the tool is marked destructive and its description tells the agent to get the user's confirmation first. A comment that is not on the platform is deleted from PostPulse either way, and the answer does not say which case it was.
 
 **Parameters:**
 | Name | Type | Required | Description |
 |---|---|---|---|
 | `commentId` | number | Yes | `commentId` from `add_comment` or `list_comments` |
-| `deleteFromPlatform` | boolean | No | Also delete the published comment on the social network. Default `false`: a published comment is refused |
+| `deleteFromPlatform` | boolean | No | Also delete the published comment on the social network. Default `false`: a published comment stays there |
 
 **Refusals** (nothing is deleted):
-- `comment_published`: without `deleteFromPlatform`, the comment is live on the platform. The API's message says whether `deleteFromPlatform` can delete it there.
-- `comment_in_progress`: the comment is being published right now. `list_comments` shows the outcome within a minute.
-- `platform_deletion_not_supported`: PostPulse cannot delete comments on this platform. No platform was called; the comment can be deleted on the platform itself.
+- `comment_in_progress`: the comment is being published right now, or went out while it was being deleted with `deleteFromPlatform`. Try again in a minute; `list_comments` shows the outcome.
+- `platform_deletion_not_supported`: PostPulse cannot delete comments on this platform. No platform was called; without `deleteFromPlatform` the comment is deleted from PostPulse only.
 - `platform_deletion_failed`: the platform did not delete the comment, so nothing was deleted in PostPulse, and retrying is safe.
 
 Which platforms support `deleteFromPlatform` for comments is listed in the [API documentation](https://post-pulse.com/api-docs).

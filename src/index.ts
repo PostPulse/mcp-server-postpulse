@@ -133,7 +133,7 @@ Comments:
 Deleting:
 - delete_post, delete_comment and delete_media cannot be undone: say what will be deleted and get the user's confirmation first.
 - delete_post removes the post from PostPulse only, unless deleteFromPlatform is true: without it the post stays live on the social network, so tell the user.
-- delete_comment refuses a published comment unless deleteFromPlatform is true, and with it deletes the comment on the social network too.
+- delete_comment works the same way: without deleteFromPlatform a published comment stays live on the social network, so tell the user.
 - Deleting a post leaves its media files in the library. To remove those too, call get_post first for the media keys (it stops working once the post is deleted), then delete_post, then delete_media for each key.`,
         },
     );
