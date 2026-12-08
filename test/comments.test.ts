@@ -270,13 +270,13 @@ const tests: Array<[string, () => Promise<void>]> = [
         assert.equal(item.isError, true);
         assert.equal(textOf(item), `Error: Request failed with status code 404 ${JSON.stringify(failures['GET comments 7102'].data)}`);
     }],
-    ['delete_comment: one DELETE without deleteFromPlatform, and the answer says the comment will not go out', async () => {
+    ['delete_comment: one DELETE without deleteFromPlatform, and the answer says a published comment stays on the platform', async () => {
         reset();
         const result: any = await handleDeleteComment({ commentId: 51 }, {});
         assert.equal(result.isError, undefined);
         // Axios leaves an undefined parameter out of the URL, so the request is DELETE /v1/comments/51 as it is.
         assert.deepEqual(calls, [{ method: 'DELETE', url: '/v1/comments/51', params: { deleteFromPlatform: undefined } }]);
-        assert.equal(textOf(result), 'Comment 51 is deleted from PostPulse. It was not published on the platform, and now it will not be.');
+        assert.equal(textOf(result), 'Comment 51 is deleted from PostPulse. If it was published, it stays on the platform.');
 
         reset();
         const asFalse: any = await handleDeleteComment({ commentId: 51, deleteFromPlatform: false }, {});
@@ -292,9 +292,8 @@ const tests: Array<[string, () => Promise<void>]> = [
     }],
     ['delete_comment: every refusal reaches the agent with its code, and the description explains each code', async () => {
         const refusals = [
-            { status: 409, data: { error: 'Comment 51 is already published on LinkedIn. Delete it with deleteFromPlatform=true to delete it on LinkedIn too', code: 'comment_published' } },
             { status: 409, data: { error: 'Comment 51 is being published; try again in a minute', code: 'comment_in_progress' } },
-            { status: 400, data: { error: 'PostPulse can\'t delete comments on Threads; delete the comment on Threads', code: 'platform_deletion_not_supported', platforms: ['THREADS'] } },
+            { status: 400, data: { error: 'Can\'t delete the published comment on Threads; delete it without deleteFromPlatform to remove it from PostPulse only', code: 'platform_deletion_not_supported', platforms: ['THREADS'] } },
             { status: 502, data: { error: 'Failed to delete the comment on LinkedIn, nothing was deleted in PostPulse and retrying is safe: 500 Internal Server Error', code: 'platform_deletion_failed', platform: 'LINKEDIN', publicationId: 50 } },
             { status: 404, data: { error: 'Comment 51 not found' } },
         ];
@@ -314,6 +313,9 @@ const tests: Array<[string, () => Promise<void>]> = [
     ['delete_comment: the description asks for the user\'s confirmation before deleting on the platform', async () => {
         assert.match(deleteCommentTool.description, /deleteFromPlatform: true also deletes a published comment on the social network/);
         assert.match(deleteCommentTool.description, /cannot be undone: tell the user which comment will be deleted and get their confirmation first/);
+        // As delete_post: what is published stays on the platform by default, and the agent says so
+        assert.match(deleteCommentTool.description, /By default a published comment stays on the social network, so tell the user/);
+        assert.doesNotMatch(deleteCommentTool.description, /comment_published/);
     }],
     ['schemas: ids are coerced and positive, text is required', async () => {
         assert.deepEqual(addCommentTool.inputSchema.parse({ postId: '555', postEntryId: '7001', text: 'Link' }), {

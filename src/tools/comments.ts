@@ -27,11 +27,11 @@ export const listCommentsTool = {
 
 export const deleteCommentTool = {
     name: 'delete_comment',
-    description: 'Delete a comment. By default it is deleted from PostPulse only: one that is not published yet, so it never goes out, or a failed one. A published comment is then refused with error code comment_published and stays on the platform. deleteFromPlatform: true also deletes a published comment on the social network, and then from PostPulse. This cannot be undone: tell the user which comment will be deleted and get their confirmation first. A comment that is not on the platform is deleted from PostPulse either way. Error code platform_deletion_not_supported means PostPulse cannot delete comments on that platform and nothing was deleted: the user can delete it on the platform itself. Error code platform_deletion_failed means the platform did not delete it, nothing was deleted in PostPulse, and retrying is safe. Error code comment_in_progress means it is being published right now and nothing changed; list_comments shows the outcome within a minute.',
+    description: 'Delete a comment from PostPulse, as delete_post deletes a post: one that is not published yet never goes out. By default a published comment stays on the social network, so tell the user; deleteFromPlatform: true also deletes a published comment on the social network, and then from PostPulse. This cannot be undone: tell the user which comment will be deleted and get their confirmation first. A comment that is not on the platform is deleted from PostPulse either way. Error code platform_deletion_not_supported means PostPulse cannot delete comments on that platform and nothing was deleted: ask the user whether to delete it from PostPulse only. Error code platform_deletion_failed means the platform did not delete it, nothing was deleted in PostPulse, and retrying is safe. Error code comment_in_progress means it is being published right now and nothing changed: try again in a minute; list_comments shows the outcome.',
     inputSchema: z.object({
         commentId: z.coerce.number().int().positive().describe('commentId from add_comment or list_comments'),
         // Not coerced: z.coerce.boolean() turns the string "false" into true, which would delete the comment on the platform.
-        deleteFromPlatform: z.boolean().optional().describe('Also delete the published comment on the social network. Default: false'),
+        deleteFromPlatform: z.boolean().optional().describe('Also delete the published comment on the social network. Default: false, so a published comment stays there'),
     }),
 };
 
@@ -126,11 +126,11 @@ export async function handleDeleteComment(
     extra: any,
 ) {
     const client = clientOf(extra);
-    // Without the flag the API refuses a published comment, so a success means it was never on the platform. With it,
-    // a waiting comment is deleted the same way as a published one, and 204 does not say which one it was.
+    // 204 does not say whether the comment was published: either way it is gone from PostPulse, and only with the flag
+    // from the platform too.
     const text = deleteFromPlatform
         ? `Comment ${commentId} is deleted from PostPulse, and from the platform if it was published there.`
-        : `Comment ${commentId} is deleted from PostPulse. It was not published on the platform, and now it will not be.`;
+        : `Comment ${commentId} is deleted from PostPulse. If it was published, it stays on the platform.`;
     try {
         await client.delete(`/v1/comments/${commentId}`, { params: { deleteFromPlatform } });
         return { content: [{ type: 'text' as const, text }] };
