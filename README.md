@@ -187,7 +187,7 @@ Upload a media file for use in scheduled posts. Supports two modes: importing fr
 | `mediaUrl` | string | No | Public URL of the media file to import |
 | `mediaData` | string | No | Base64-encoded content of a file up to about 75 KB |
 | `mediaType` | string | No | MIME type (e.g., `image/jpeg`, `image/png`). Required when using `mediaData` |
-| `mediaName` | string | No | File name with a media extension (e.g., `clip.mp4`). Needed with `mediaData`, and with `mediaUrl` when the URL does not end in such a name |
+| `mediaName` | string | No | File name with a media extension (e.g., `clip.mp4`). Recommended: the name the user sees in their media library; without it the file is saved as `file.<ext>` from `mediaType`. A name without an extension gets one from `mediaType` too. Files that can be uploaded: jpg, png, gif, bmp, webp, mp4, mov, avi, mkv, webm, flv. Needed with `mediaUrl` when the URL does not end in such a name |
 | `importId` | number | No | Id of an import reported as still running, to keep waiting for it |
 
 One of `mediaUrl`, both `mediaData` and `mediaType`, or `importId` must be provided.

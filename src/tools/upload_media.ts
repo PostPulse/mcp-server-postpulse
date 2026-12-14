@@ -17,6 +17,39 @@ const IMPORT_MIN_READ_TIMEOUT_MS = 2000;
  * (it cannot parse it, or it is too long), so the second sentence keeps the agent from changing a name that is fine.
  */
 const IMPORT_REFUSED = 'mediaName must be a file name with a media extension (e.g. photo.jpg, clip.mp4) when the URL does not end in one. If the name is fine, the URL itself was refused: it may be malformed or too long.';
+/**
+ * The API takes the file type of an upload from its name's extension, so a name without one gets it from mediaType.
+ * Every extension the API accepts for an upload, keyed by its MIME type and by the aliases the API takes for it.
+ */
+const EXTENSION_BY_MEDIA_TYPE: Record<string, string> = {
+    'image/jpeg': 'jpg',
+    'image/jpg': 'jpg',
+    'image/png': 'png',
+    'image/gif': 'gif',
+    'image/bmp': 'bmp',
+    'image/webp': 'webp',
+    'video/mp4': 'mp4',
+    'video/x-m4v': 'mp4',
+    'video/quicktime': 'mov',
+    'video/mov': 'mov',
+    'video/x-msvideo': 'avi',
+    'video/avi': 'avi',
+    'video/x-matroska': 'mkv',
+    'video/matroska': 'mkv',
+    'video/webm': 'webm',
+    'video/x-flv': 'flv',
+};
+const EXTENSION_NEEDED = `mediaName needs a media extension that matches mediaType (e.g. photo.jpg for image/jpeg, clip.mp4 for video/mp4). Files that can be uploaded: ${[...new Set(Object.values(EXTENSION_BY_MEDIA_TYPE))].join(', ')}.`;
+
+/** The file name for a base64 upload: mediaName, or file, with the extension of mediaType when it has no dot. Undefined when there is none to add. */
+function uploadFileName(mediaName: string | undefined, mediaType: string): string | undefined {
+    const name = mediaName || 'file';
+    if (name.includes('.')) {
+        return name;
+    }
+    const extension = EXTENSION_BY_MEDIA_TYPE[mediaType.toLowerCase()];
+    return extension && `${name}.${extension}`;
+}
 
 export const uploadMediaTool = {
     name: 'upload_media',
@@ -25,7 +58,7 @@ export const uploadMediaTool = {
         mediaUrl: z.string().url().optional().describe('Public URL of the media file to import (e.g. https://example.com/photo.jpg). The server downloads and processes the file automatically. Use this OR mediaData, not both.'),
         mediaData: z.string().optional().describe(`Base64-encoded binary content of a file up to about ${MAX_BASE64_FILE_KB} KB; a larger file fails with a 413 error. Must be used together with mediaType. Use this OR mediaUrl, not both.`),
         mediaType: z.string().optional().describe('MIME type of the file in mediaData (e.g. image/jpeg, image/png). Required when using mediaData.'),
-        mediaName: z.string().optional().describe('File name with a media extension (e.g. photo.jpg, clip.mp4). Needed with mediaData, and with mediaUrl when the URL does not end in such a name.'),
+        mediaName: z.string().optional().describe('File name with a media extension (e.g. photo.jpg, clip.mp4). Recommended: the name the user sees in their media library; without it the file is saved as file.<ext> from mediaType. Needed with mediaUrl when the URL does not end in such a name.'),
         importId: z.coerce.number().int().positive().nullish().describe('Id of an import that upload_media reported as still running. Pass it alone to keep waiting for that import instead of starting a new one.'),
     }),
 };
@@ -97,9 +130,13 @@ export async function handleUploadMedia({ mediaUrl, mediaData, mediaType, mediaN
             return { content: [{ type: 'text' as const, text: mediaPath }] };
 
         } else if (mediaData && mediaType) {
+            const filename = uploadFileName(mediaName, mediaType);
+            if (!filename) {
+                log('invalid_input');
+                return { content: [{ type: 'text' as const, text: `Error: ${EXTENSION_NEEDED}` }], isError: true };
+            }
             const buffer = Buffer.from(mediaData, 'base64');
             sizeBytes = buffer.length;
-            const filename = mediaName || 'file';
 
             // Step 1: Get presigned URL
             const uploadRes = await client.post('/v1/media/upload/urls', {

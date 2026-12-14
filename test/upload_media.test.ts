@@ -77,7 +77,7 @@ const tests: Array<[string, () => Promise<void>]> = [
         assert.equal(line.outcome, 'failed');
     }],
     ['base64 mode: the log has the decoded size and no data', async () => {
-        const result: any = await handleUploadMedia({ mediaData: DATA, mediaType: 'image/png' }, EXTRA);
+        const result: any = await handleUploadMedia({ mediaData: DATA, mediaType: 'image/png', mediaName: 'photo.png' }, EXTRA);
         assert.equal(result.content[0].text, 'user-1/key.png');
         const line = onlyLine();
         assert.equal(line.mode, 'base64');
@@ -86,11 +86,52 @@ const tests: Array<[string, () => Promise<void>]> = [
     }],
     ['base64 mode: a failed upload to storage is logged without the upload URL', async () => {
         put = () => { throw httpError(403, `<Error>${SIGNED_UPLOAD_URL}</Error>`); };
-        const result: any = await handleUploadMedia({ mediaData: DATA, mediaType: 'image/png' }, EXTRA);
+        const result: any = await handleUploadMedia({ mediaData: DATA, mediaType: 'image/png', mediaName: 'photo.png' }, EXTRA);
         assert.equal(result.isError, true);
         const line = onlyLine();
         assert.equal(line.status, 403);
         assert.equal(line.outcome, 'failed');
+    }],
+    ['base64 mode: a name without a dot gets the extension of mediaType, a name with one is sent as is', async () => {
+        const cases: Array<[string | undefined, string, string]> = [
+            [undefined, 'image/jpeg', 'file.jpg'],
+            ['sunset', 'image/jpeg', 'sunset.jpg'],
+            ['clip', 'video/quicktime', 'clip.mov'],
+            ['banner', 'IMAGE/PNG', 'banner.png'],
+            ['photo', 'image/jpg', 'photo.jpg'],
+            ['icon', 'image/bmp', 'icon.bmp'],
+            ['clip', 'video/x-m4v', 'clip.mp4'],
+            ['clip', 'video/x-matroska', 'clip.mkv'],
+            ['clip', 'video/x-flv', 'clip.flv'],
+            ['photo.jpg', 'image/jpeg', 'photo.jpg'],
+            ['scan.tiff', 'image/tiff', 'scan.tiff'],
+        ];
+        for (const [mediaName, mediaType, expected] of cases) {
+            let body: any;
+            post = (_url, b) => { body = b; return { data: { url: SIGNED_UPLOAD_URL, key: 'user-1/key', headers: {} } }; };
+            const result: any = await handleUploadMedia({ mediaData: DATA, mediaType, mediaName }, EXTRA);
+            assert.equal(result.isError, undefined, `${mediaName} ${mediaType}`);
+            assert.equal(body.filename, expected);
+            assert.equal(body.contentType, mediaType);
+        }
+    }],
+    ['base64 mode: no extension to add from mediaType, the answer names mediaName and the API is not called', async () => {
+        for (const [mediaName, mediaType] of [[undefined, 'image/tiff'], ['sunset', 'jpeg']]) {
+            logLines = [];
+            const calls: string[] = [];
+            post = (url) => { calls.push(url); throw httpError(400, { error: 'Unsupported file type file' }); };
+            put = () => { calls.push('put'); return { status: 200 }; };
+            const result: any = await handleUploadMedia({ mediaData: DATA, mediaType: mediaType as string, mediaName }, EXTRA);
+            assert.equal(result.isError, true);
+            assert.match(result.content[0].text, /^Error: mediaName needs a media extension that matches mediaType/);
+            assert.match(result.content[0].text, /Files that can be uploaded: jpg, png, gif, bmp, webp, mp4, mov, avi, mkv, webm, flv\.$/);
+            assert.doesNotMatch(result.content[0].text, /Unsupported file type|status code/);
+            assert.deepEqual(calls, []);
+            const line = onlyLine();
+            assert.equal(line.mode, 'base64');
+            assert.equal(line.outcome, 'invalid_input');
+            assert.equal(line.status, undefined);
+        }
     }],
     ['no file at all: logged as invalid input', async () => {
         const result: any = await handleUploadMedia({ mediaType: 'image/png' }, EXTRA);
@@ -113,6 +154,8 @@ const tests: Array<[string, () => Promise<void>]> = [
         assert.doesNotMatch(description, /Never try|Otherwise|show the user the link/i);
         assert.match(inputSchema.shape.mediaData.description ?? '', /about 75 KB/);
         assert.doesNotMatch(inputSchema.shape.mediaType.description ?? '', /video/);
+        assert.match(inputSchema.shape.mediaName.description ?? '', /Recommended: the name the user sees in their media library; without it the file is saved as file\.<ext> from mediaType\./);
+        assert.doesNotMatch(inputSchema.shape.mediaName.description ?? '', /Needed with mediaData/);
     }],
 ];
 
