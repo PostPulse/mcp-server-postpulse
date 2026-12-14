@@ -17,6 +17,8 @@ const IMPORT_MIN_READ_TIMEOUT_MS = 2000;
  * (it cannot parse it, or it is too long), so the second sentence keeps the agent from changing a name that is fine.
  */
 const IMPORT_REFUSED = 'mediaName must be a file name with a media extension (e.g. photo.jpg, clip.mp4) when the URL does not end in one. If the name is fine, the URL itself was refused: it may be malformed or too long.';
+/** The API takes the file type of an upload from its name's extension, so base64 data without a name is always refused. */
+const MEDIA_NAME_REQUIRED = 'mediaName is required with mediaData: a file name with a media extension that matches mediaType (e.g. photo.jpg for image/jpeg, clip.mp4 for video/mp4).';
 
 export const uploadMediaTool = {
     name: 'upload_media',
@@ -96,14 +98,17 @@ export async function handleUploadMedia({ mediaUrl, mediaData, mediaType, mediaN
             log('ok');
             return { content: [{ type: 'text' as const, text: mediaPath }] };
 
+        } else if (mediaData && mediaType && !mediaName) {
+            log('invalid_input');
+            return { content: [{ type: 'text' as const, text: `Error: ${MEDIA_NAME_REQUIRED}` }], isError: true };
+
         } else if (mediaData && mediaType) {
             const buffer = Buffer.from(mediaData, 'base64');
             sizeBytes = buffer.length;
-            const filename = mediaName || 'file';
 
             // Step 1: Get presigned URL
             const uploadRes = await client.post('/v1/media/upload/urls', {
-                filename,
+                filename: mediaName,
                 contentType: mediaType,
                 sizeBytes: buffer.length
             });

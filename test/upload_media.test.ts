@@ -77,7 +77,7 @@ const tests: Array<[string, () => Promise<void>]> = [
         assert.equal(line.outcome, 'failed');
     }],
     ['base64 mode: the log has the decoded size and no data', async () => {
-        const result: any = await handleUploadMedia({ mediaData: DATA, mediaType: 'image/png' }, EXTRA);
+        const result: any = await handleUploadMedia({ mediaData: DATA, mediaType: 'image/png', mediaName: 'photo.png' }, EXTRA);
         assert.equal(result.content[0].text, 'user-1/key.png');
         const line = onlyLine();
         assert.equal(line.mode, 'base64');
@@ -86,11 +86,33 @@ const tests: Array<[string, () => Promise<void>]> = [
     }],
     ['base64 mode: a failed upload to storage is logged without the upload URL', async () => {
         put = () => { throw httpError(403, `<Error>${SIGNED_UPLOAD_URL}</Error>`); };
-        const result: any = await handleUploadMedia({ mediaData: DATA, mediaType: 'image/png' }, EXTRA);
+        const result: any = await handleUploadMedia({ mediaData: DATA, mediaType: 'image/png', mediaName: 'photo.png' }, EXTRA);
         assert.equal(result.isError, true);
         const line = onlyLine();
         assert.equal(line.status, 403);
         assert.equal(line.outcome, 'failed');
+    }],
+    ['base64 mode without mediaName: the answer names mediaName, and the API is not called', async () => {
+        const calls: string[] = [];
+        post = (url) => { calls.push(url); throw httpError(400, { error: 'Unsupported file type file' }); };
+        put = () => { calls.push('put'); return { status: 200 }; };
+        const result: any = await handleUploadMedia({ mediaData: DATA, mediaType: 'image/jpeg' }, EXTRA);
+        assert.equal(result.isError, true);
+        assert.match(result.content[0].text, /^Error: mediaName is required with mediaData/);
+        assert.match(result.content[0].text, /photo\.jpg/);
+        assert.doesNotMatch(result.content[0].text, /Unsupported file type|status code/);
+        assert.deepEqual(calls, []);
+        const line = onlyLine();
+        assert.equal(line.mode, 'base64');
+        assert.equal(line.outcome, 'invalid_input');
+        assert.equal(line.status, undefined);
+    }],
+    ['base64 mode: mediaName is the file name the API gets', async () => {
+        let body: any;
+        post = (_url, b) => { body = b; return { data: { url: SIGNED_UPLOAD_URL, key: 'user-1/key.jpg', headers: {} } }; };
+        await handleUploadMedia({ mediaData: DATA, mediaType: 'image/jpeg', mediaName: 'photo.jpg' }, EXTRA);
+        assert.equal(body.filename, 'photo.jpg');
+        assert.equal(body.contentType, 'image/jpeg');
     }],
     ['no file at all: logged as invalid input', async () => {
         const result: any = await handleUploadMedia({ mediaType: 'image/png' }, EXTRA);
