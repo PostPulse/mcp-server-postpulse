@@ -451,7 +451,7 @@ Apps of the Developer Portal follow the same 14-day rule; a removed app can be r
 | Path | Purpose |
 |---|---|
 | `POST /`, `POST /sse` | MCP Streamable HTTP transport (initialize + messages), Bearer token required. The body is parsed only after the token check and is limited to 100 KB; a larger one gets `413` with a JSON-RPC error |
-| `GET /`, `GET /sse` with `Mcp-Session-Id` | SSE stream for an existing session |
+| `GET /`, `GET /sse` with `Mcp-Session-Id` | SSE stream for an existing session. It opens with an SSE comment (`: connected`), so a proxy that holds the response headers until the first byte of the body lets them through |
 | `GET /`, `GET /sse` with `Accept: text/html` | Minimal landing page for browsers and crawlers (links to the setup guide and API docs). Any other `Accept` without a session still gets `400` |
 | `GET /health` | Health check (`ok`) |
 | `GET /robots.txt` | `User-agent: * / Disallow: /` — the host is not a website |
