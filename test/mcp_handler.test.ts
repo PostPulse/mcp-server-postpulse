@@ -6,7 +6,7 @@ import { z } from 'zod';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
-import { LATEST_PROTOCOL_VERSION } from '@modelcontextprotocol/sdk/types.js';
+import { LATEST_PROTOCOL_VERSION, ToolListChangedNotificationSchema } from '@modelcontextprotocol/sdk/types.js';
 import { createMcpHandler, type McpSessions } from '../src/mcp_handler';
 import { SessionRegistry } from '../src/session_registry';
 import { logger } from '../src/logger';
@@ -29,6 +29,9 @@ const advance = (ms: number) => { clock += ms; };
 const sessions: McpSessions = new SessionRegistry({ idleMs: IDLE, now: () => clock });
 let started = 0;
 
+/** The server of each session, in the order the sessions started. */
+const servers: McpServer[] = [];
+
 let slowStarted = 0;
 let finishSlow = () => {};
 
@@ -42,6 +45,7 @@ function createServer() {
         await new Promise<void>((resolve) => { finishSlow = resolve; });
         return { content: [{ type: 'text' as const, text: 'done' }] };
     });
+    servers.push(server);
     return server;
 }
 
@@ -215,6 +219,77 @@ const tests: Array<[string, () => Promise<void>]> = [
         assert.deepEqual((await sweepAll()).expired.map((e) => e.sessionId), [sessionId]);
         const post = await raw('POST', sessionId, { jsonrpc: '2.0', id: 1, method: 'tools/list' });
         assert.equal(post.status, 404);
+    }],
+    ['a GET stream sends a comment at once, so a proxy that holds headers until the first byte lets them through', async () => {
+        const sessionId = (await raw('POST', '', INITIALIZE)).sessionId!;
+        const connection = new AbortController();
+        const stream = await fetch(baseUrl, {
+            headers: { accept: 'text/event-stream', 'mcp-session-id': sessionId },
+            signal: AbortSignal.any([connection.signal, AbortSignal.timeout(3000)]),
+        });
+        assert.equal(stream.status, 200);
+        // The server has no message for the client: without the comment this read waits until the timeout.
+        const first = await stream.body!.getReader().read();
+        assert.equal(Buffer.from(first.value!).toString(), ': connected\n\n');
+
+        // Only the stream gets it: an answer with a body stays as it is.
+        const second = await raw('GET', sessionId);
+        assert.equal(second.status, 409);
+        assert.equal(JSON.parse(second.text).error.message, 'Conflict: Only one SSE stream is allowed per session');
+
+        connection.abort();
+        await waitFor('the GET stream to close', () => sessions.stats().busy === 0);
+        advance(IDLE + 1);
+        assert.deepEqual((await sweepAll()).expired.map((e) => e.sessionId), [sessionId]);
+    }],
+    ['the SDK client skips the comment and gets the messages that come after it', async () => {
+        const { client, transport, errors } = await connect();
+        let changes = 0;
+        client.setNotificationHandler(ToolListChangedNotificationSchema, () => { changes += 1; });
+        await waitFor('the GET stream', () => sessions.stats().busy === 1);
+        // The method of McpServer returns nothing, so a failed send would be an unhandled rejection: use the one below it.
+        const { server } = servers[servers.length - 1];
+        const sendErrors: unknown[] = [];
+        // The server may count the request before the SDK has the stream, and a message sent then goes nowhere.
+        await waitFor('a message over the GET stream', () => {
+            server.sendToolListChanged().catch((error) => sendErrors.push(error));
+            return changes > 0;
+        });
+        assert.equal(await echo(client, 'hi'), 'hi');
+        assert.deepEqual(errors, []);
+        assert.deepEqual(sendErrors, []);
+        await transport.terminateSession();
+        await client.close();
+        assert.deepEqual(sessions.stats(), { sessions: 0, busy: 0 });
+    }],
+    ['the comment goes out once and only into an open 200 response, whenever the SDK flushes the headers', async () => {
+        // A transport that flushes the headers where the SDK does not today, as an upgrade of it or of its adapter may.
+        const answer = async (respond: (res: http.ServerResponse) => void) => {
+            const transport = { closeStandaloneSSEStream() {}, handleRequest: async (_req: unknown, res: http.ServerResponse) => respond(res) };
+            sessions.add('flushing', transport as any, { close: async () => {} });
+            const { status, text } = await raw('GET', 'flushing');
+            sessions.remove('flushing');
+            return { status, text };
+        };
+        const error = '{"error":"conflict"}';
+        assert.deepEqual(await answer((res) => {
+            res.writeHead(409, { 'content-type': 'application/json' });
+            res.flushHeaders();
+            res.end(error);
+        }), { status: 409, text: error });
+        assert.deepEqual(await answer((res) => {
+            res.writeHead(200, { 'content-type': 'text/event-stream' });
+            res.flushHeaders();
+            res.flushHeaders();
+            res.end('data: 1\n\n');
+        }), { status: 200, text: ': connected\n\ndata: 1\n\n' });
+        // A write after the end is an 'error' event that nobody handles: it would take the process down.
+        assert.deepEqual(await answer((res) => {
+            res.writeHead(200, { 'content-type': 'text/event-stream' });
+            res.end('data: 1\n\n');
+            res.flushHeaders();
+        }), { status: 200, text: 'data: 1\n\n' });
+        assert.deepEqual(sessions.stats(), { sessions: 0, busy: 0 });
     }],
     ['DELETE from the client removes the session at once', async () => {
         const { client, transport } = await connect();

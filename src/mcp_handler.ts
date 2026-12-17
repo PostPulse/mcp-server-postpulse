@@ -20,6 +20,27 @@ function sdkErrorText(error: unknown): string {
     return (error instanceof Error ? error.message : String(error)).slice(0, MAX_LOGGED_ERROR);
 }
 
+/**
+ * The first bytes of a GET stream: an SSE comment, which clients skip. Without it the stream has no body until the server
+ * has a message to send, and a proxy may hold the response headers until the first byte of the body (AWS ALB does so over
+ * HTTP/2). A client that waits for the headers before it goes on, such as the Go SDK, would then never finish connecting.
+ */
+const STREAM_OPENING = ': connected\n\n';
+
+/**
+ * Sends STREAM_OPENING right after the headers of a stream. Today the SDK's adapter flushes headers ahead of the body only
+ * for a stream with no data yet, but that comes from its timing, not from a contract: an error whose body came a moment
+ * later would get the comment in front of its JSON. So the comment goes out once, and only into an open 200 response.
+ */
+function openStreamAtOnce(res: express.Response): void {
+    const flushHeaders = res.flushHeaders.bind(res);
+    res.flushHeaders = () => {
+        res.flushHeaders = flushHeaders;
+        flushHeaders();
+        if (res.statusCode === 200 && !res.destroyed && !res.writableEnded) res.write(STREAM_OPENING);
+    };
+}
+
 export interface McpHandlerOptions {
     sessions: McpSessions;
     /** A new McpServer with every tool: each session gets its own. */
@@ -54,6 +75,7 @@ export function createMcpHandler(options: McpHandlerOptions) {
             const transport = sessions.get(sessionId);
             if (transport) {
                 sessions.track(sessionId, res, req.method === 'GET');
+                if (req.method === 'GET') openStreamAtOnce(res);
                 await transport.handleRequest(req, res, req.body);
                 return;
             }
