@@ -2,6 +2,8 @@
 
 [![smithery badge](https://smithery.ai/badge/post-pulse/mcp-server)](https://smithery.ai/servers/post-pulse/mcp-server) [![PostPulse/mcp-server-postpulse MCP server](https://glama.ai/mcp/servers/PostPulse/mcp-server-postpulse/badges/score.svg)](https://glama.ai/mcp/servers/PostPulse/mcp-server-postpulse)
 
+[![Indexed on TensorBlock MCP Index](https://mcp-index.tensorblock.co/v1/servers/github-postpulse-mcp-server-postpulse-d6e1b6c0/badge.svg)](https://www.tensorblock.co/mcp/servers/github-postpulse-mcp-server-postpulse-d6e1b6c0)
+
 An MCP (Model Context Protocol) server that connects AI assistants to [PostPulse](https://post-pulse.com) — a social media management platform. Schedule posts, upload media, and manage accounts across Instagram, Facebook, YouTube, TikTok, Threads, LinkedIn, Pinterest, X (Twitter), Bluesky, Telegram and WhatsApp — all through natural language.
 
 ## Features
