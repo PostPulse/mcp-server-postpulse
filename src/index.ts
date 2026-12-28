@@ -125,7 +125,7 @@ Editing:
 - Platform settings (title, privacy, publication type) and the accounts or chats of a post are not part of an edit.
 
 Comments:
-- add_comment leaves a comment under a post, written by the account the post is published from. list_comments shows the comments added through PostPulse and their status; delete_comment deletes one that is not published yet, and a published one with deleteFromPlatform: true where the platform supports it. Comments are supported on LinkedIn; for another platform the API's answer says whether it supports them.
+- add_comment leaves a comment under a post, written by the account the post is published from. list_comments shows the comments added through PostPulse and their status; delete_comment deletes one that is not published yet, and a published one with deleteFromPlatform: true where the platform supports it. Comments are supported on LinkedIn and Threads; for another platform the API's answer says whether it supports them.
 - A comment to a post that is not published yet waits for it and goes out a few seconds after the post is published, so add_comment can follow schedule_post at once, with the postId and postEntryId from its result (e.g. "put the link in the first comment"). A comment on a published post goes out within seconds.
 - If the post fails, its waiting comments fail too. A failed comment leaves the post as it is.
 - A comment text you write for a user who is in the chat is theirs to check before add_comment.
