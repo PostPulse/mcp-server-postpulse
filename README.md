@@ -350,7 +350,7 @@ At least `scheduledTime` or one change is required.
 
 ### `add_comment`
 
-Add a comment under one of the user's posts, through `POST /v1/comments`. The comment is written by the account the post is published from. Comments are supported on LinkedIn; for another platform the API refuses with the reason, and the list of platforms follows the API.
+Add a comment under one of the user's posts, through `POST /v1/comments`. The comment is written by the account the post is published from. Comments are supported on LinkedIn and Threads; for another platform the API refuses with the reason, and the list of platforms follows the API.
 
 - The post may be published, scheduled or a draft. A comment to a post that is not published yet waits for it and goes out by itself a few seconds after the post does, so `add_comment` can follow `schedule_post` at once, with the ids from its result. A comment on a published post goes out within seconds.
 - If the post fails, its waiting comments fail too. A failed comment leaves the post as it is.
