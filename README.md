@@ -404,6 +404,8 @@ Permanently delete a post from PostPulse with its results and metrics, in any st
 | `publicationId` | number | No | Delete only this account's publication (`publicationId` in `get_post`). Deleting the last one deletes the whole post |
 | `deleteFromPlatform` | boolean | No | Also delete the published post on the social network. Default `false`: what is published stays there |
 
+Threads keeps the comments published under a deleted post. To remove them too, delete them first with `delete_comment` and `deleteFromPlatform: true`.
+
 **Refusals** (nothing is deleted in PostPulse):
 - `post_in_progress`: the post is being published or, for one publication, its media is still being imported. Try again when that finishes.
 - `platform_deletion_not_supported`: `deleteFromPlatform` is strict, and these `platforms` cannot delete the post. No platform was called.
